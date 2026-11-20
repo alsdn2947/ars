@@ -36,6 +36,11 @@ ars-voice-web --host 0.0.0.0 --port 8000 --data /srv/ars   # 데이터: DB + 생
 ars-voice-web --reset-admin                                 # 관리자 링크 분실 시 재발급
 ```
 
+**Windows 자동 시작 (PC 재부팅 후 서버 꺼짐 방지)**
+
+`scripts\windows\install_autostart.bat` 를 더블클릭하면 로그인 시 서버가 백그라운드로 자동 시작되도록 등록되고, 즉시 한 번 실행됩니다. 창이 뜨지 않으며 로그는 `data\server.log`에 쌓입니다. 해제는 `uninstall_autostart.bat`.
+(등록 실패 시 관리자 권한으로 실행. 팀원 접속이 안 되면 Windows 방화벽에서 8000 포트 인바운드 허용 필요)
+
 토큰은 DB에 해시로만 저장됩니다. 외부 공개 시 HTTPS 리버스 프록시(nginx, Caddy 등) 뒤에 두는 것을 권장합니다 — 접속 링크가 자격 증명이므로 평문 HTTP로 노출하지 마세요.
 
 ## 특징
