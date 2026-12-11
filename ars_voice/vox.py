@@ -10,6 +10,9 @@
 
 from __future__ import annotations
 
+import io
+import subprocess
+
 from pydub import AudioSegment
 
 VOX_SAMPLE_RATE = 8000
@@ -92,14 +95,46 @@ def decode(vox_data: bytes) -> bytes:
     return bytes(out)
 
 
+def _prepare_ffmpeg(audio: AudioSegment) -> AudioSegment | None:
+    """ffmpeg로 전화 대역 최적화 + 고품질 8kHz 다운샘플.
+
+    단순 리샘플보다 수화기에서 또렷하게 들리도록:
+    - highpass 180Hz / lowpass 3400Hz: 전화망이 어차피 자르는 대역을
+      미리 정리해 ADPCM 비트가 가청 대역에만 쓰이게 함
+    - acompressor: 말소리 크기 편차를 줄여 명료도 확보 (ADPCM은
+      레벨이 일정할수록 양자화 잡음이 덜 들린다)
+    - alimiter: 인코딩 전 클리핑 방지
+    - aresample: 안티앨리어싱이 제대로 된 리샘플러
+    """
+    src = io.BytesIO()
+    audio.export(src, format="wav")
+    filters = (
+        "highpass=f=180,lowpass=f=3400,"
+        "acompressor=threshold=-20dB:ratio=2.5:attack=8:release=120:makeup=3dB,"
+        "alimiter=limit=0.94,"
+        "aresample=8000"
+    )
+    proc = subprocess.run(
+        [AudioSegment.converter, "-v", "error", "-i", "pipe:0",
+         "-ac", "1", "-af", filters, "-f", "wav", "pipe:1"],
+        input=src.getvalue(), capture_output=True,
+    )
+    if proc.returncode != 0 or not proc.stdout:
+        return None
+    return AudioSegment.from_file(io.BytesIO(proc.stdout), format="wav").set_sample_width(2)
+
+
 def audio_to_vox(audio: AudioSegment) -> bytes:
     """임의 규격의 AudioSegment를 VOX 규격(8kHz 모노 OKI ADPCM)으로 변환."""
-    prepared = (
-        audio.low_pass_filter(3400)
-        .set_channels(1)
-        .set_frame_rate(VOX_SAMPLE_RATE)
-        .set_sample_width(2)
-    )
+    prepared = _prepare_ffmpeg(audio)
+    if prepared is None:
+        # ffmpeg를 쓸 수 없을 때의 단순 변환 폴백
+        prepared = (
+            audio.low_pass_filter(3400)
+            .set_channels(1)
+            .set_frame_rate(VOX_SAMPLE_RATE)
+            .set_sample_width(2)
+        )
     return encode(prepared.raw_data)
 
 

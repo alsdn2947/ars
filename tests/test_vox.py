@@ -41,3 +41,13 @@ def test_silence_encodes_quiet():
     decoded = vox.decode(vox.encode(silence))
     rt = np.frombuffer(decoded, dtype=np.int16)
     assert np.abs(rt).max() < 500  # 무음은 무음에 가깝게
+
+
+def test_ffmpeg_prepared_chain_keeps_spec():
+    """개선된 변환 체인(ffmpeg 전화 대역 최적화)도 32kbps 규격을 유지한다."""
+    audio = Sine(440).to_audio_segment(duration=1500).apply_gain(-10).set_channels(2)
+    data = vox.audio_to_vox(audio)
+    assert abs(len(data) - 6000) < 300  # 1.5초 × 8000샘플 ÷ 2샘플/바이트
+    decoded = vox.vox_to_audio(data)
+    assert decoded.dBFS > -40  # 무음이 아님
+    assert decoded.max_dBFS <= -0.5  # 리미터로 클리핑 없음
